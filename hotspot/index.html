@@ -57,19 +57,24 @@ function showList(restore){inDetail=false;document.getElementById("detail").styl
  list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));
  if(restore){requestAnimationFrame(()=>window.scrollTo(0,savedScroll));}}
 
+async function b64blob(path,type){const r=await fetch(path);if(!r.ok)throw 0;const t=(await r.text()).trim();const bin=atob(t);const a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);return URL.createObjectURL(new Blob([a],{type}));}
 async function loadMedia(i){const box=document.getElementById("media");if(!box)return;
+ const lp=i.localPhotos||[],lv=i.localVideos||[];
+ if(lp.length||lv.length){
+  box.innerHTML=lp.map((u,k)=>`<img data-local="${esc(u)}" loading="lazy" alt="">`).join("")+lv.map((u,k)=>`<video data-local="${esc(u)}" ${i.videoPosters&&i.videoPosters[k]?`poster="${i.videoPosters[k]}"`:""} controls playsinline preload="metadata"></video>`).join("");
+  box.querySelectorAll("img[data-local]").forEach(async el=>{try{el.src=await b64blob(el.dataset.local,"image/jpeg");}catch(e){el.remove();}});
+  box.querySelectorAll("video[data-local]").forEach(async el=>{try{el.src=await b64blob(el.dataset.local,"video/mp4");}catch(e){}});
+  return;}
  const photos=[...(i.photoUrls||[]),...(i.photoSourceUrls||[])].filter(u=>/^https?:\/\//.test(u||""));
  const videos=[i.videoUrl,i.videoSourceUrl].filter(u=>/^https?:\/\//.test(u||""));
- const render=()=>{box.innerHTML=[...new Set(photos)].map(u=>`<img src="${esc(proxyImg(u))}" data-orig="${esc(u)}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig" loading="lazy" referrerpolicy="no-referrer" alt="">`).join("")+[...new Set(videos)].map(u=>`<video src="${esc(proxyVid(u))}" data-orig="${esc(u)}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig;this.load();}" controls playsinline preload="metadata"></video>`).join("");};
+ const render=()=>{box.innerHTML=[...new Set(photos)].map(u=>`<img src="${esc(proxyImg(u))}" loading="lazy" referrerpolicy="no-referrer" alt="">`).join("")+[...new Set(videos)].map(u=>`<video src="${esc(proxyVid(u))}" controls playsinline preload="metadata"></video>`).join("");};
  render();
  const m=String(i.sourceUrl||"").match(/x\.com\/[^/]+\/status\/(\d+)/);
  if(m&&(!photos.length||(i.hasVideo&&!videos.length))){
-  for(const api of ["https://api.fxtwitter.com/status/","https://api.vxtwitter.com/Twitter/status/","https://api.fixvx.com/status/"]){try{const r=await fetch(api+m[1]);if(r.ok){const d=await r.json();const tw=d.tweet||d;const md=tw.media||{};
-   (tw.media_extended||[]).forEach(x=>{if(x.type==="image"&&x.url)photos.push(x.url);if((x.type==="video"||x.type==="gif")&&x.url)videos.push(x.url);});
-   (d.mediaURLs||[]).forEach(u=>{if(/\.mp4/.test(u))videos.push(u);else photos.push(u);});
+  try{const r=await fetch("https://api.fxtwitter.com/status/"+m[1]);if(r.ok){const d=await r.json();const md=(d.tweet&&d.tweet.media)||{};
    (md.photos||[]).forEach(ph=>{if(ph.url)photos.push(ph.url);});
    (md.videos||[]).forEach(v=>{if(v.url)videos.push(v.url);});
-   if(document.getElementById("media")===box)render();break;}}catch(e){}}}}
+   if(document.getElementById("media")===box)render();}}catch(e){}}}
 async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{sessionStorage.setItem("hotspot-return",JSON.stringify({y:savedScroll,cat:savedCat}));}catch(e){}inDetail=true;try{history.pushState({hotspotDetail:i.id},"");}catch(e){}document.getElementById("list").style.display="none";const d=document.getElementById("detail");d.style.display="block";window.scrollTo(0,0);
  d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))} 北京时间</div>
  ${i.tldr?`<div class="box"><b>省流</b>${esc(i.tldr)}</div>`:""}
