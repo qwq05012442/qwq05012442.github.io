@@ -40,6 +40,10 @@ let items=[],cur="all",savedScroll=0,savedCat="all",inDetail=false,query="";
 try{const _sv=JSON.parse(sessionStorage.getItem("hotspot-return")||"null");if(_sv){savedScroll=_sv.y||0;savedCat=_sv.cat||"all";}}catch(e){}
 const fmtBJ=v=>{if(!v)return"";const d=new Date(v);if(isNaN(d))return String(v).slice(0,16).replace("T"," ");const p=Object.fromEntries(new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(d).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;};
 const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const pubTime=i=>{const v=i.publishedHint||i.fetchedAt||"";const d=Date.parse(v);if(!isNaN(d))return d;const m=String(v).match(/(\d+)\s*(minute|hour|day|week)s?\s*ago/i);const base=Date.parse(i.fetchedAt||"")||Date.now();if(m)return base-(+m[1])*({minute:6e4,hour:36e5,day:864e5,week:6048e5}[m[2].toLowerCase()]);return 0;};
+const byNewest=(a,b)=>pubTime(b)-pubTime(a)||String(b.id).localeCompare(String(a.id),undefined,{numeric:true});
+const proxyImg=u=>/twimg\.com/.test(u)?"https://images.weserv.nl/?url="+encodeURIComponent(u.replace(/^https?:\/\//,"")):u;
+const proxyVid=u=>/twimg\.com/.test(u)?"https://api.codetabs.com/v1/proxy?quest="+encodeURIComponent(u):u;
 const tabs=document.getElementById("tabs");
 CATS.forEach(([k,label])=>{const b=document.createElement("button");b.textContent=label;b.dataset.k=k;if(k==="all")b.className="on";b.onclick=()=>{cur=k;savedCat=k;savedScroll=0;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));showList(false);window.scrollTo(0,0);};tabs.appendChild(b);});
 const qEl=document.getElementById("q"),qClear=document.getElementById("qclear");
@@ -48,7 +52,7 @@ qClear.onclick=()=>{query="";qEl.value="";qClear.style.display="none";showList(f
 function chips(i){const c=cmap[i.category]||cmap.all;let h=`<span class="chip" style="background:${c[2]}">${c[1]}</span>`;if(i.source==="李老师不是你老师")h+=`<span class="chip teacher">李老师推文</span>`;return h;}
 function showList(restore){inDetail=false;document.getElementById("detail").style.display="none";const list=document.getElementById("list");list.style.display="block";
  const q=query.trim().toLowerCase();
- const rows=items.filter(i=>{if(q){const hay=[i.title,i.tldr,i.snippet,i.source,(cmap[i.category]||[])[1]].join(" ").toLowerCase();return q.split(/\s+/).every(w=>hay.includes(w));}return cur==="all"||i.category===cur;});
+ const rows=items.filter(i=>{if(q){const hay=[i.title,i.tldr,i.snippet,i.source,(cmap[i.category]||[])[1]].join(" ").toLowerCase();return q.split(/\s+/).every(w=>hay.includes(w));}return cur==="all"||i.category===cur;}).sort(byNewest);
  list.innerHTML=(q?`<p class="meta" style="padding:12px 0 0">搜索“${esc(query.trim())}” · ${rows.length} 条</p>`:"")+rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))}</div></article>`).join("")||"<p>没有找到，换个词试试</p>";
  list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));
  if(restore){requestAnimationFrame(()=>window.scrollTo(0,savedScroll));}}
@@ -56,14 +60,16 @@ function showList(restore){inDetail=false;document.getElementById("detail").styl
 async function loadMedia(i){const box=document.getElementById("media");if(!box)return;
  const photos=[...(i.photoUrls||[]),...(i.photoSourceUrls||[])].filter(u=>/^https?:\/\//.test(u||""));
  const videos=[i.videoUrl,i.videoSourceUrl].filter(u=>/^https?:\/\//.test(u||""));
- const render=()=>{box.innerHTML=[...new Set(photos)].map(u=>`<img src="${esc(u)}" loading="lazy" referrerpolicy="no-referrer" alt="">`).join("")+[...new Set(videos)].map(u=>`<video src="${esc(u)}" controls playsinline preload="metadata"></video>`).join("");};
+ const render=()=>{box.innerHTML=[...new Set(photos)].map(u=>`<img src="${esc(proxyImg(u))}" data-orig="${esc(u)}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig" loading="lazy" referrerpolicy="no-referrer" alt="">`).join("")+[...new Set(videos)].map(u=>`<video src="${esc(proxyVid(u))}" data-orig="${esc(u)}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig;this.load();}" controls playsinline preload="metadata"></video>`).join("");};
  render();
  const m=String(i.sourceUrl||"").match(/x\.com\/[^/]+\/status\/(\d+)/);
  if(m&&(!photos.length||(i.hasVideo&&!videos.length))){
-  try{const r=await fetch("https://api.fxtwitter.com/status/"+m[1]);if(r.ok){const d=await r.json();const md=(d.tweet&&d.tweet.media)||{};
+  for(const api of ["https://api.fxtwitter.com/status/","https://api.vxtwitter.com/Twitter/status/","https://api.fixvx.com/status/"]){try{const r=await fetch(api+m[1]);if(r.ok){const d=await r.json();const tw=d.tweet||d;const md=tw.media||{};
+   (tw.media_extended||[]).forEach(x=>{if(x.type==="image"&&x.url)photos.push(x.url);if((x.type==="video"||x.type==="gif")&&x.url)videos.push(x.url);});
+   (d.mediaURLs||[]).forEach(u=>{if(/\.mp4/.test(u))videos.push(u);else photos.push(u);});
    (md.photos||[]).forEach(ph=>{if(ph.url)photos.push(ph.url);});
    (md.videos||[]).forEach(v=>{if(v.url)videos.push(v.url);});
-   if(document.getElementById("media")===box)render();}}catch(e){}}}
+   if(document.getElementById("media")===box)render();break;}}catch(e){}}}}
 async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{sessionStorage.setItem("hotspot-return",JSON.stringify({y:savedScroll,cat:savedCat}));}catch(e){}inDetail=true;try{history.pushState({hotspotDetail:i.id},"");}catch(e){}document.getElementById("list").style.display="none";const d=document.getElementById("detail");d.style.display="block";window.scrollTo(0,0);
  d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))} 北京时间</div>
  ${i.tldr?`<div class="box"><b>省流</b>${esc(i.tldr)}</div>`:""}
@@ -103,7 +109,7 @@ async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{session
   msg.textContent=r.ok?"发好了，松太看到会回":"发送失败，稍后再试";if(r.ok){document.getElementById("txt").value="";load();}};}
 function goBack(){cur=savedCat;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.k===cur));showList(true);}
 window.addEventListener("popstate",()=>{if(inDetail)goBack();});
-function loadData(){return fetch("data.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{items=d.items;document.getElementById("sub").textContent="更新于 "+fmtBJ(d.generatedAt)+" 北京时间 · 共 "+items.length+" 条";if(!inDetail)showList(false);})
+function loadData(){return fetch("data.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{items=(d.items||[]).slice().sort(byNewest);document.getElementById("sub").textContent="更新于 "+fmtBJ(d.generatedAt)+" 北京时间 · 共 "+items.length+" 条";if(!inDetail)showList(false);})
 .catch(()=>{document.getElementById("sub").textContent="数据加载失败";});}
 loadData();
 // 下拉刷新:列表顶部下拉触发,保留当前分类
