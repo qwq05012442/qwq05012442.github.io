@@ -36,17 +36,18 @@ const CATS=[["all","全部","#111"],["society","社会事件","#d92d20"],["polic
 const cmap=Object.fromEntries(CATS.map(c=>[c[0],c]));
 let items=[],cur="all",savedScroll=0,savedCat="all",inDetail=false;
 try{const _sv=JSON.parse(sessionStorage.getItem("hotspot-return")||"null");if(_sv){savedScroll=_sv.y||0;savedCat=_sv.cat||"all";}}catch(e){}
+const fmtBJ=v=>{if(!v)return"";const d=new Date(v);if(isNaN(d))return String(v).slice(0,16).replace("T"," ");const p=Object.fromEntries(new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(d).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;};
 const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 const tabs=document.getElementById("tabs");
 CATS.forEach(([k,label])=>{const b=document.createElement("button");b.textContent=label;b.dataset.k=k;if(k==="all")b.className="on";b.onclick=()=>{cur=k;savedCat=k;savedScroll=0;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));showList(false);window.scrollTo(0,0);};tabs.appendChild(b);});
 function chips(i){const c=cmap[i.category]||cmap.all;let h=`<span class="chip" style="background:${c[2]}">${c[1]}</span>`;if(i.source==="李老师不是你老师")h+=`<span class="chip teacher">李老师推文</span>`;return h;}
 function showList(restore){inDetail=false;document.getElementById("detail").style.display="none";const list=document.getElementById("list");list.style.display="block";
  const rows=items.filter(i=>cur==="all"||i.category===cur);
- list.innerHTML=rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc((i.publishedHint||i.fetchedAt||"").slice(0,16).replace("T"," "))}</div></article>`).join("")||"<p>暂无</p>";
+ list.innerHTML=rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))}</div></article>`).join("")||"<p>暂无</p>";
  list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));
  if(restore){requestAnimationFrame(()=>window.scrollTo(0,savedScroll));}}
 async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{sessionStorage.setItem("hotspot-return",JSON.stringify({y:savedScroll,cat:savedCat}));}catch(e){}inDetail=true;try{history.pushState({hotspotDetail:i.id},"");}catch(e){}document.getElementById("list").style.display="none";const d=document.getElementById("detail");d.style.display="block";window.scrollTo(0,0);
- d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")}</div>
+ d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))} 北京时间</div>
  ${i.tldr?`<div class="box"><b>省流</b>${esc(i.tldr)}</div>`:""}
  <div class="body">${esc(i.snippet||"")}</div>
  ${i.relevance?`<div class="box"><b>与你相关</b>${esc(i.relevance)}</div>`:""}
@@ -60,14 +61,14 @@ async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{session
  if(!SUPABASE_ANON_KEY){msg.textContent="评论即将开放";document.getElementById("send").disabled=true;return;}
  const H={apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY,"Content-Type":"application/json"};
  async function load(){const r=await fetch(`${SUPABASE_URL}/rest/v1/comments?news_id=eq.${i.id}&order=created_at.asc`,{headers:H});const rows=r.ok?await r.json():[];
-  document.getElementById("cmts").innerHTML=rows.map(c=>`<div class="cmt"><b>${esc(c.nickname)}</b> <small>${esc((c.created_at||"").slice(0,16).replace("T"," "))}</small><p>${esc(c.content)}</p></div>`).join("")||"<p>还没有评论</p>";}
+  document.getElementById("cmts").innerHTML=rows.map(c=>`<div class="cmt"><b>${esc(c.nickname)}</b> <small>${esc(fmtBJ(c.created_at))}</small><p>${esc(c.content)}</p></div>`).join("")||"<p>还没有评论</p>";}
  load();
  document.getElementById("send").onclick=async()=>{const nickname=document.getElementById("nick").value.trim()||"路人";const content=document.getElementById("txt").value.trim();if(!content)return;
   const r=await fetch(`${SUPABASE_URL}/rest/v1/comments`,{method:"POST",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify({news_id:i.id,nickname,content})});
   msg.textContent=r.ok?"发好了，松太看到会回":"发送失败，稍后再试";if(r.ok){document.getElementById("txt").value="";load();}};}
 function goBack(){cur=savedCat;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.k===cur));showList(true);}
 window.addEventListener("popstate",()=>{if(inDetail)goBack();});
-function loadData(){return fetch("data.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{items=d.items;document.getElementById("sub").textContent="更新于 "+(d.generatedAt||"").slice(0,16).replace("T"," ")+" UTC · 共 "+items.length+" 条";if(!inDetail)showList(false);})
+function loadData(){return fetch("data.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{items=d.items;document.getElementById("sub").textContent="更新于 "+fmtBJ(d.generatedAt)+" 北京时间 · 共 "+items.length+" 条";if(!inDetail)showList(false);})
 .catch(()=>{document.getElementById("sub").textContent="数据加载失败";});}
 loadData();
 // 下拉刷新:列表顶部下拉触发,保留当前分类
