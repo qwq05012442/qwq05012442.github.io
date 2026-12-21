@@ -24,11 +24,21 @@ a{color:#111}
 input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #ddd;border-radius:8px;margin:6px 0}
 .send{background:#111;color:#fff;border:0;border-radius:8px;padding:10px 22px;font:inherit;cursor:pointer}
 .cmt{padding:10px 0;border-bottom:1px solid #eee}.cmt small{color:#999}
+.titlerow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+#searchToggle{position:relative;flex:none;width:40px;height:40px;margin:-4px -8px 0 0;border:0;border-radius:999px;background:none;color:inherit;cursor:pointer;display:grid;place-items:center;transition:background .25s,transform .25s}
+#searchToggle:active{transform:scale(.92)}
+#searchToggle svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;transition:transform .35s cubic-bezier(.22,1,.36,1)}
+#searchToggle[aria-expanded="true"] svg{transform:rotate(-8deg) scale(1.06)}
+#searchToggle.hasquery::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:999px;background:#d92d20}
+.searchwrap{display:grid;grid-template-rows:0fr;opacity:0;transform:translateY(-10px) scale(.985);transform-origin:top right;transition:grid-template-rows .38s cubic-bezier(.22,1,.36,1),opacity .28s ease,transform .38s cubic-bezier(.22,1,.36,1)}
+.searchwrap.open{grid-template-rows:1fr;opacity:1;transform:translateY(0) scale(1)}
+.searchclip{overflow:hidden;min-height:0}
 .searchbar{display:flex;gap:8px;align-items:center;margin:0 0 10px}.searchbar input{flex:1;margin:0;border-radius:999px;padding:9px 16px;background:#f5f5f5;border-color:#eee}.searchbar button{border:0;background:none;font:inherit;color:#888;cursor:pointer;padding:6px}
+@media(prefers-reduced-motion:reduce){.searchwrap,#searchToggle svg{transition:none}}
 .media img,.media video{width:100%;border-radius:12px;margin:10px 0;display:block;background:#f5f5f5}
 @media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f5}header{background:#000;border-color:#222}nav button{color:#aaa}nav button.on{color:#fff;border-color:#fff}article{border-color:#222}p,.body{color:#bbb}.box{background:#111;border-color:#222}input,textarea{background:#111;color:#fff;border-color:#333}.searchbar input{background:#1a1a1a;border-color:#222}.media img,.media video{background:#1a1a1a}a{color:#fff}.send{background:#fff;color:#000}}
 </style></head><body>
-<header><h1>热点检索</h1><div class="sub" id="sub">加载中</div><div class="searchbar"><input id="q" type="search" placeholder="搜索新闻" autocomplete="off"><button id="qclear" style="display:none">清除</button></div><nav id="tabs"></nav></header>
+<header><div class="titlerow"><h1>热点检索</h1><button id="searchToggle" type="button" aria-label="展开搜索" aria-expanded="false" aria-controls="searchwrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5 21 21"></path></svg></button></div><div class="sub" id="sub">加载中</div><div class="searchwrap" id="searchwrap" aria-hidden="true"><div class="searchclip"><div class="searchbar"><input id="q" type="search" placeholder="搜索新闻" autocomplete="off" tabindex="-1"><button id="qclear" style="display:none" tabindex="-1">清除</button></div></div></div><nav id="tabs"></nav></header>
 <div id="ptr" style="height:0;overflow:hidden;text-align:center;color:#888;font-size:13px;line-height:36px;transition:height .2s">下拉刷新</div><main><section id="list"></section><section id="detail"></section></main>
 <script>
 // 评论接入:把 Supabase anon key 填进下一行即可开启(公开 key,可放前端)
@@ -47,8 +57,12 @@ const proxyVid=u=>/twimg\.com/.test(u)?"https://api.codetabs.com/v1/proxy?quest=
 const tabs=document.getElementById("tabs");
 CATS.forEach(([k,label])=>{const b=document.createElement("button");b.textContent=label;b.dataset.k=k;if(k==="all")b.className="on";b.onclick=()=>{cur=k;savedCat=k;savedScroll=0;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));showList(false);window.scrollTo(0,0);};tabs.appendChild(b);});
 const qEl=document.getElementById("q"),qClear=document.getElementById("qclear");
-qEl.addEventListener("input",()=>{query=qEl.value;qClear.style.display=query?"block":"none";if(!inDetail){showList(false);window.scrollTo(0,0);}});
-qClear.onclick=()=>{query="";qEl.value="";qClear.style.display="none";showList(false);qEl.focus();};
+const searchToggle=document.getElementById("searchToggle"),searchWrap=document.getElementById("searchwrap");
+function setSearch(open){searchWrap.classList.toggle("open",open);searchWrap.setAttribute("aria-hidden",String(!open));searchToggle.setAttribute("aria-expanded",String(open));searchToggle.setAttribute("aria-label",open?"收起搜索":"展开搜索");qEl.tabIndex=open?0:-1;qClear.tabIndex=open?0:-1;if(open)setTimeout(()=>qEl.focus({preventScroll:true}),180);else qEl.blur();}
+searchToggle.onclick=()=>setSearch(!searchWrap.classList.contains("open"));
+qEl.addEventListener("keydown",e=>{if(e.key==="Escape")setSearch(false);});
+qEl.addEventListener("input",()=>{query=qEl.value;qClear.style.display=query?"block":"none";searchToggle.classList.toggle("hasquery",!!query.trim());if(!inDetail){showList(false);window.scrollTo(0,0);}});
+qClear.onclick=()=>{query="";qEl.value="";qClear.style.display="none";searchToggle.classList.remove("hasquery");showList(false);qEl.focus();};
 function chips(i){const c=cmap[i.category]||cmap.all;let h=`<span class="chip" style="background:${c[2]}">${c[1]}</span>`;if(i.source==="李老师不是你老师")h+=`<span class="chip teacher">李老师推文</span>`;return h;}
 function showList(restore){inDetail=false;document.getElementById("detail").style.display="none";const list=document.getElementById("list");list.style.display="block";
  const q=query.trim().toLowerCase();
