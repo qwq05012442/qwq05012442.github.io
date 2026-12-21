@@ -57,13 +57,13 @@ function showList(restore){inDetail=false;document.getElementById("detail").styl
  list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));
  if(restore){requestAnimationFrame(()=>window.scrollTo(0,savedScroll));}}
 
-async function b64blob(path,type){const r=await fetch(path);if(!r.ok)throw 0;const t=(await r.text()).trim();const bin=atob(t);const a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);return URL.createObjectURL(new Blob([a],{type}));}
+async function b64blob(path,type){const paths=Array.isArray(path)?path:[path];let t="";for(const pp of paths){const r=await fetch(pp);if(!r.ok)throw 0;t+=(await r.text()).trim();}const bin=atob(t);const a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);return URL.createObjectURL(new Blob([a],{type}));}
 async function loadMedia(i){const box=document.getElementById("media");if(!box)return;
  const lp=i.localPhotos||[],lv=i.localVideos||[];
  if(lp.length||lv.length){
-  box.innerHTML=lp.map((u,k)=>`<img data-local="${esc(u)}" loading="lazy" alt="">`).join("")+lv.map((u,k)=>`<video data-local="${esc(u)}" ${i.videoPosters&&i.videoPosters[k]?`poster="${i.videoPosters[k]}"`:""} controls playsinline preload="metadata"></video>`).join("");
-  box.querySelectorAll("img[data-local]").forEach(async el=>{try{el.src=await b64blob(el.dataset.local,"image/jpeg");}catch(e){el.remove();}});
-  box.querySelectorAll("video[data-local]").forEach(async el=>{try{el.src=await b64blob(el.dataset.local,"video/mp4");}catch(e){}});
+  box.innerHTML=lp.map((u,k)=>`<img data-local="${esc(JSON.stringify(u))}" loading="lazy" alt="">`).join("")+lv.map((u,k)=>`<video data-local="${esc(JSON.stringify(u))}" ${i.videoPosters&&i.videoPosters[k]?`poster="${i.videoPosters[k]}"`:""} controls playsinline preload="metadata"></video>`).join("");
+  box.querySelectorAll("img[data-local]").forEach(async el=>{try{el.src=await b64blob(JSON.parse(el.dataset.local),"image/jpeg");}catch(e){el.remove();}});
+  box.querySelectorAll("video[data-local]").forEach(async el=>{try{el.src=await b64blob(JSON.parse(el.dataset.local),"video/mp4");}catch(e){}});
   return;}
  const photos=[...(i.photoUrls||[]),...(i.photoSourceUrls||[])].filter(u=>/^https?:\/\//.test(u||""));
  const videos=[i.videoUrl,i.videoSourceUrl].filter(u=>/^https?:\/\//.test(u||""));
