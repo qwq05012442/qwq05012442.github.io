@@ -31,8 +31,8 @@ input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #ddd;border
 <script>
 // 评论接入:把 Supabase anon key 填进下一行即可开启(公开 key,可放前端)
 const SUPABASE_URL="https://lkcrbszycqgqhufaepoa.supabase.co";
-const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxrY3Jic3p5Y3FncWh1ZmFlcG9hIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NTE2MzgsImV4cCI6MjExMzQyNzYzOH0._ajJ_5fyZJostu0_mx1GDFI_H3yUcHdMTpsmdOIchQo";
-const CATS=[["all","全部","#111"],["society","社会事件","#d92d20"],["policy","政策与就业","#0e9384"],["local","身边事","#f79009"],["semiconductor","芯片","#6941c6"],["hardware","硬件价格","#175cd3"],["japan_policy","日本政策","#c11574"],["japan_travel","日本旅行","#e04f16"],["design_ai","设计与AI","#363f72"]];
+const SUPABASE_ANON_KEY="";
+const CATS=[["all","全部","#111"],["society","社会事件","#d92d20"],["policy","政策与就业","#0e9384"],["local","身边事","#f79009"],["semiconductor","芯片","#6941c6"],["hardware","硬件价格","#175cd3"],["japan_policy","日本政策","#c11574"],["japan_travel","日本旅行","#e04f16"],["design_ai","设计与AI","#363f72"],["github_tools","GitHub开源工具","#027a48"]];
 const cmap=Object.fromEntries(CATS.map(c=>[c[0],c]));
 let items=[],cur="all";
 const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
