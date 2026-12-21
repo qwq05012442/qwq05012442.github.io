@@ -60,9 +60,24 @@ async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{session
  const msg=document.getElementById("cmsg");
  if(!SUPABASE_ANON_KEY){msg.textContent="评论即将开放";document.getElementById("send").disabled=true;return;}
  const H={apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY,"Content-Type":"application/json"};
+ const seen=new Set();
+ function addCmt(c){if(!c||seen.has(c.id))return;seen.add(c.id);const box=document.getElementById("cmts");if(!box)return;const empty=box.querySelector("p[data-empty]");if(empty)empty.remove();
+  const div=document.createElement("div");div.className="cmt";div.innerHTML=`<b>${esc(c.nickname)}</b> <small>${esc(fmtBJ(c.created_at))}</small><p>${esc(c.content)}</p>`;box.appendChild(div);}
  async function load(){const r=await fetch(`${SUPABASE_URL}/rest/v1/comments?news_id=eq.${i.id}&order=created_at.asc`,{headers:H});const rows=r.ok?await r.json():[];
-  document.getElementById("cmts").innerHTML=rows.map(c=>`<div class="cmt"><b>${esc(c.nickname)}</b> <small>${esc(fmtBJ(c.created_at))}</small><p>${esc(c.content)}</p></div>`).join("")||"<p>还没有评论</p>";}
+  if(!rows.length&&!seen.size)document.getElementById("cmts").innerHTML="<p data-empty>还没有评论</p>";rows.forEach(addCmt);}
  load();
+ // 实时:Supabase Realtime 订阅 comments INSERT,新评论自动出现;断线自动重连,另加轻量轮询兜底
+ (function(){let ws=null,hb=null,closed=false,ref=1;
+  function connect(){if(closed||!inDetail)return;
+   try{ws=new WebSocket(SUPABASE_URL.replace("https://","wss://")+"/realtime/v1/websocket?apikey="+encodeURIComponent(SUPABASE_ANON_KEY)+"&vsn=1.0.0");}catch(e){return;}
+   const topic="realtime:comments-"+i.id;
+   ws.onopen=()=>{ws.send(JSON.stringify({topic,event:"phx_join",payload:{config:{broadcast:{ack:false,self:false},presence:{key:""},postgres_changes:[{event:"INSERT",schema:"public",table:"comments",filter:"news_id=eq."+i.id}]},access_token:SUPABASE_ANON_KEY},ref:String(ref++)}));
+    hb=setInterval(()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({topic:"phoenix",event:"heartbeat",payload:{},ref:String(ref++)}));},25000);};
+   ws.onmessage=ev=>{try{const m=JSON.parse(ev.data);const rec=m.payload&&m.payload.data&&m.payload.data.record;if(rec&&String(rec.news_id)===String(i.id))addCmt(rec);}catch(e){}};
+   ws.onclose=()=>{clearInterval(hb);if(!closed&&inDetail)setTimeout(connect,3000);};}
+  connect();
+  const poll=setInterval(()=>{if(!inDetail||!document.getElementById("cmts")){closed=true;clearInterval(poll);clearInterval(hb);try{ws&&ws.close();}catch(e){}return;}load();},6000);
+ })();
  document.getElementById("send").onclick=async()=>{const nickname=document.getElementById("nick").value.trim()||"路人";const content=document.getElementById("txt").value.trim();if(!content)return;
   const r=await fetch(`${SUPABASE_URL}/rest/v1/comments`,{method:"POST",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify({news_id:i.id,nickname,content})});
   msg.textContent=r.ok?"发好了，松太看到会回":"发送失败，稍后再试";if(r.ok){document.getElementById("txt").value="";load();}};}
