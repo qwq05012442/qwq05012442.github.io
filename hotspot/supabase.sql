@@ -12,3 +12,5 @@ drop policy if exists "anyone can read" on public.comments;
 drop policy if exists "anyone can post" on public.comments;
 create policy "anyone can read" on public.comments for select using (true);
 create policy "anyone can post" on public.comments for insert with check (is_matsuta = false);
+grant select, insert on table public.comments to anon, authenticated;
+grant usage, select on sequence public.comments_id_seq to anon, authenticated;
