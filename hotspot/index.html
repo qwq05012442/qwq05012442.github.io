@@ -24,9 +24,11 @@ a{color:#111}
 input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #ddd;border-radius:8px;margin:6px 0}
 .send{background:#111;color:#fff;border:0;border-radius:8px;padding:10px 22px;font:inherit;cursor:pointer}
 .cmt{padding:10px 0;border-bottom:1px solid #eee}.cmt small{color:#999}
-@media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f5}header{background:#000;border-color:#222}nav button{color:#aaa}nav button.on{color:#fff;border-color:#fff}article{border-color:#222}p,.body{color:#bbb}.box{background:#111;border-color:#222}input,textarea{background:#111;color:#fff;border-color:#333}a{color:#fff}.send{background:#fff;color:#000}}
+.searchbar{display:flex;gap:8px;align-items:center;margin:0 0 10px}.searchbar input{flex:1;margin:0;border-radius:999px;padding:9px 16px;background:#f5f5f5;border-color:#eee}.searchbar button{border:0;background:none;font:inherit;color:#888;cursor:pointer;padding:6px}
+.media img,.media video{width:100%;border-radius:12px;margin:10px 0;display:block;background:#f5f5f5}
+@media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f5}header{background:#000;border-color:#222}nav button{color:#aaa}nav button.on{color:#fff;border-color:#fff}article{border-color:#222}p,.body{color:#bbb}.box{background:#111;border-color:#222}input,textarea{background:#111;color:#fff;border-color:#333}.searchbar input{background:#1a1a1a;border-color:#222}.media img,.media video{background:#1a1a1a}a{color:#fff}.send{background:#fff;color:#000}}
 </style></head><body>
-<header><h1>热点检索</h1><div class="sub" id="sub">加载中</div><nav id="tabs"></nav></header>
+<header><h1>热点检索</h1><div class="sub" id="sub">加载中</div><div class="searchbar"><input id="q" type="search" placeholder="搜索新闻" autocomplete="off"><button id="qclear" style="display:none">清除</button></div><nav id="tabs"></nav></header>
 <div id="ptr" style="height:0;overflow:hidden;text-align:center;color:#888;font-size:13px;line-height:36px;transition:height .2s">下拉刷新</div><main><section id="list"></section><section id="detail"></section></main>
 <script>
 // 评论接入:把 Supabase anon key 填进下一行即可开启(公开 key,可放前端)
@@ -34,21 +36,38 @@ const SUPABASE_URL="https://lkcrbszycqgqhufaepoa.supabase.co";
 const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxrY3Jic3p5Y3FncWh1ZmFlcG9hIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NTE2MzgsImV4cCI6MjExMzQyNzYzOH0._ajJ_5fyZJostu0_mx1GDFI_H3yUcHdMTpsmdOIchQo";
 const CATS=[["all","全部","#111"],["society","社会事件","#d92d20"],["policy","政策与就业","#0e9384"],["local","身边事","#f79009"],["semiconductor","芯片","#6941c6"],["hardware","硬件价格","#175cd3"],["japan_policy","日本政策","#c11574"],["japan_travel","日本旅行","#e04f16"],["design_ai","设计与AI","#363f72"],["github_tools","GitHub开源工具","#027a48"]];
 const cmap=Object.fromEntries(CATS.map(c=>[c[0],c]));
-let items=[],cur="all",savedScroll=0,savedCat="all",inDetail=false;
+let items=[],cur="all",savedScroll=0,savedCat="all",inDetail=false,query="";
 try{const _sv=JSON.parse(sessionStorage.getItem("hotspot-return")||"null");if(_sv){savedScroll=_sv.y||0;savedCat=_sv.cat||"all";}}catch(e){}
 const fmtBJ=v=>{if(!v)return"";const d=new Date(v);if(isNaN(d))return String(v).slice(0,16).replace("T"," ");const p=Object.fromEntries(new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(d).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;};
 const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 const tabs=document.getElementById("tabs");
 CATS.forEach(([k,label])=>{const b=document.createElement("button");b.textContent=label;b.dataset.k=k;if(k==="all")b.className="on";b.onclick=()=>{cur=k;savedCat=k;savedScroll=0;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));showList(false);window.scrollTo(0,0);};tabs.appendChild(b);});
+const qEl=document.getElementById("q"),qClear=document.getElementById("qclear");
+qEl.addEventListener("input",()=>{query=qEl.value;qClear.style.display=query?"block":"none";if(!inDetail){showList(false);window.scrollTo(0,0);}});
+qClear.onclick=()=>{query="";qEl.value="";qClear.style.display="none";showList(false);qEl.focus();};
 function chips(i){const c=cmap[i.category]||cmap.all;let h=`<span class="chip" style="background:${c[2]}">${c[1]}</span>`;if(i.source==="李老师不是你老师")h+=`<span class="chip teacher">李老师推文</span>`;return h;}
 function showList(restore){inDetail=false;document.getElementById("detail").style.display="none";const list=document.getElementById("list");list.style.display="block";
- const rows=items.filter(i=>cur==="all"||i.category===cur);
- list.innerHTML=rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))}</div></article>`).join("")||"<p>暂无</p>";
+ const q=query.trim().toLowerCase();
+ const rows=items.filter(i=>{if(q){const hay=[i.title,i.tldr,i.snippet,i.source,(cmap[i.category]||[])[1]].join(" ").toLowerCase();return q.split(/\s+/).every(w=>hay.includes(w));}return cur==="all"||i.category===cur;});
+ list.innerHTML=(q?`<p class="meta" style="padding:12px 0 0">搜索“${esc(query.trim())}” · ${rows.length} 条</p>`:"")+rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))}</div></article>`).join("")||"<p>没有找到，换个词试试</p>";
  list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));
  if(restore){requestAnimationFrame(()=>window.scrollTo(0,savedScroll));}}
+
+async function loadMedia(i){const box=document.getElementById("media");if(!box)return;
+ const photos=[...(i.photoUrls||[]),...(i.photoSourceUrls||[])].filter(u=>/^https?:\/\//.test(u||""));
+ const videos=[i.videoUrl,i.videoSourceUrl].filter(u=>/^https?:\/\//.test(u||""));
+ const render=()=>{box.innerHTML=[...new Set(photos)].map(u=>`<img src="${esc(u)}" loading="lazy" referrerpolicy="no-referrer" alt="">`).join("")+[...new Set(videos)].map(u=>`<video src="${esc(u)}" controls playsinline preload="metadata"></video>`).join("");};
+ render();
+ const m=String(i.sourceUrl||"").match(/x\.com\/[^/]+\/status\/(\d+)/);
+ if(m&&(!photos.length||(i.hasVideo&&!videos.length))){
+  try{const r=await fetch("https://api.fxtwitter.com/status/"+m[1]);if(r.ok){const d=await r.json();const md=(d.tweet&&d.tweet.media)||{};
+   (md.photos||[]).forEach(ph=>{if(ph.url)photos.push(ph.url);});
+   (md.videos||[]).forEach(v=>{if(v.url)videos.push(v.url);});
+   if(document.getElementById("media")===box)render();}}catch(e){}}}
 async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{sessionStorage.setItem("hotspot-return",JSON.stringify({y:savedScroll,cat:savedCat}));}catch(e){}inDetail=true;try{history.pushState({hotspotDetail:i.id},"");}catch(e){}document.getElementById("list").style.display="none";const d=document.getElementById("detail");d.style.display="block";window.scrollTo(0,0);
  d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))} 北京时间</div>
  ${i.tldr?`<div class="box"><b>省流</b>${esc(i.tldr)}</div>`:""}
+ <div class="media" id="media"></div>
  <div class="body">${esc(i.snippet||"")}</div>
  ${i.relevance?`<div class="box"><b>与你相关</b>${esc(i.relevance)}</div>`:""}
  ${i.comment?`<div class="box"><b>点评</b>${esc(i.comment)}</div>`:""}
@@ -56,6 +75,7 @@ async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{session
  <h2>评论</h2><div id="cmts"></div>
  <input id="nick" placeholder="昵称" maxlength="24"><textarea id="txt" placeholder="说一句" maxlength="500" rows="3"></textarea>
  <button class="send" id="send">发表</button><p class="meta" id="cmsg"></p>`;
+ loadMedia(i);
  d.querySelector(".back").onclick=()=>{if(history.state&&history.state.hotspotDetail!=null){history.back();}else{goBack();}};
  const msg=document.getElementById("cmsg");
  if(!SUPABASE_ANON_KEY){msg.textContent="评论即将开放";document.getElementById("send").disabled=true;return;}
