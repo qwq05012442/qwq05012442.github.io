@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>热点检索</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #eee;padding:18px 20px 0;z-index:2}
+h1{font-size:26px;margin:0 0 4px}.sub{color:#888;font-size:13px;margin-bottom:12px}
+nav{display:flex;gap:20px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+nav button{border:0;background:none;font:inherit;font-size:16px;color:#666;padding:8px 0;cursor:pointer}
+nav button.on{color:#000;font-weight:700;border-bottom:2px solid #000}
+main{max-width:720px;margin:0 auto;padding:8px 20px 60px}
+article{padding:18px 0;border-bottom:1px solid #eee;cursor:pointer}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;color:#fff;margin-right:6px}
+.teacher{background:#111}
+h2{font-size:19px;line-height:1.45;margin:8px 0 6px}
+p{color:#555;line-height:1.65;margin:0;font-size:15px}
+.meta{color:#999;font-size:13px;margin-top:8px}
+#detail{display:none}.back{border:0;background:none;font:inherit;padding:16px 0;cursor:pointer}
+.body{white-space:pre-wrap;color:#333;line-height:1.8}
+.box{background:#fafafa;border:1px solid #eee;border-radius:12px;padding:14px;margin:16px 0}
+.box b{display:block;margin-bottom:6px}
+a{color:#111}
+input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #ddd;border-radius:8px;margin:6px 0}
+.send{background:#111;color:#fff;border:0;border-radius:8px;padding:10px 22px;font:inherit;cursor:pointer}
+.cmt{padding:10px 0;border-bottom:1px solid #eee}.cmt small{color:#999}
+@media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f5}header{background:#000;border-color:#222}nav button{color:#aaa}nav button.on{color:#fff;border-color:#fff}article{border-color:#222}p,.body{color:#bbb}.box{background:#111;border-color:#222}input,textarea{background:#111;color:#fff;border-color:#333}a{color:#fff}.send{background:#fff;color:#000}}
+</style></head><body>
+<header><h1>热点检索</h1><div class="sub" id="sub">加载中</div><nav id="tabs"></nav></header>
+<main><section id="list"></section><section id="detail"></section></main>
+<script>
+// 评论接入:把 Supabase anon key 填进下一行即可开启(公开 key,可放前端)
+const SUPABASE_URL="https://lkcrbszycqgqhufaepoa.supabase.co";
+const SUPABASE_ANON_KEY="";
+const CATS=[["all","全部","#111"],["society","社会事件","#d92d20"],["policy","政策与就业","#0e9384"],["local","身边事","#f79009"],["semiconductor","芯片","#6941c6"],["hardware","硬件价格","#175cd3"],["japan_policy","日本政策","#c11574"],["japan_travel","日本旅行","#e04f16"],["design_ai","设计与AI","#363f72"]];
+const cmap=Object.fromEntries(CATS.map(c=>[c[0],c]));
+let items=[],cur="all";
+const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const tabs=document.getElementById("tabs");
+CATS.forEach(([k,label])=>{const b=document.createElement("button");b.textContent=label;b.dataset.k=k;if(k==="all")b.className="on";b.onclick=()=>{cur=k;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));showList();};tabs.appendChild(b);});
+function chips(i){const c=cmap[i.category]||cmap.all;let h=`<span class="chip" style="background:${c[2]}">${c[1]}</span>`;if(i.source==="李老师不是你老师")h+=`<span class="chip teacher">李老师推文</span>`;return h;}
+function showList(){document.getElementById("detail").style.display="none";const list=document.getElementById("list");list.style.display="block";
+ const rows=items.filter(i=>cur==="all"||i.category===cur);
+ list.innerHTML=rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc((i.publishedHint||i.fetchedAt||"").slice(0,16).replace("T"," "))}</div></article>`).join("")||"<p>暂无</p>";
+ list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));}
+async function showDetail(i){document.getElementById("list").style.display="none";const d=document.getElementById("detail");d.style.display="block";window.scrollTo(0,0);
+ d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")}</div>
+ ${i.tldr?`<div class="box"><b>省流</b>${esc(i.tldr)}</div>`:""}
+ <div class="body">${esc(i.snippet||"")}</div>
+ ${i.relevance?`<div class="box"><b>与你相关</b>${esc(i.relevance)}</div>`:""}
+ ${i.comment?`<div class="box"><b>点评</b>${esc(i.comment)}</div>`:""}
+ ${i.sourceUrl?`<p><a href="${esc(i.sourceUrl)}" target="_blank" rel="noopener">打开原文</a></p>`:""}
+ <h2>评论</h2><div id="cmts"></div>
+ <input id="nick" placeholder="昵称" maxlength="24"><textarea id="txt" placeholder="说一句" maxlength="500" rows="3"></textarea>
+ <button class="send" id="send">发表</button><p class="meta" id="cmsg"></p>`;
+ d.querySelector(".back").onclick=showList;
+ const msg=document.getElementById("cmsg");
+ if(!SUPABASE_ANON_KEY){msg.textContent="评论即将开放";document.getElementById("send").disabled=true;return;}
+ const H={apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY,"Content-Type":"application/json"};
+ async function load(){const r=await fetch(`${SUPABASE_URL}/rest/v1/comments?news_id=eq.${i.id}&order=created_at.asc`,{headers:H});const rows=r.ok?await r.json():[];
+  document.getElementById("cmts").innerHTML=rows.map(c=>`<div class="cmt"><b>${esc(c.nickname)}</b> <small>${esc((c.created_at||"").slice(0,16).replace("T"," "))}</small><p>${esc(c.content)}</p></div>`).join("")||"<p>还没有评论</p>";}
+ load();
+ document.getElementById("send").onclick=async()=>{const nickname=document.getElementById("nick").value.trim()||"路人";const content=document.getElementById("txt").value.trim();if(!content)return;
+  const r=await fetch(`${SUPABASE_URL}/rest/v1/comments`,{method:"POST",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify({news_id:i.id,nickname,content})});
+  msg.textContent=r.ok?"发好了，松太看到会回":"发送失败，稍后再试";if(r.ok){document.getElementById("txt").value="";load();}};}
+fetch("data.json").then(r=>r.json()).then(d=>{items=d.items;document.getElementById("sub").textContent="更新于 "+(d.generatedAt||"").slice(0,16).replace("T"," ")+" UTC · 共 "+items.length+" 条";showList();})
+.catch(()=>{document.getElementById("sub").textContent="数据加载失败";});
+</script></body></html>
