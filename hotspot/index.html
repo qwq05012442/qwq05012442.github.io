@@ -89,6 +89,7 @@ async function loadMedia(i){const box=document.getElementById("media");if(!box)r
   box.innerHTML=lp.map((u,k)=>`<img data-local="${esc(JSON.stringify(u))}" loading="lazy" alt="">`).join("")+lv.map((u,k)=>`<video data-local="${esc(JSON.stringify(u))}" ${i.videoPosters&&i.videoPosters[k]?`poster="${i.videoPosters[k]}"`:""} controls playsinline preload="metadata"></video>`).join("");
   box.querySelectorAll("img[data-local]").forEach(async el=>{try{el.src=await b64blob(JSON.parse(el.dataset.local),"image/jpeg");}catch(e){el.remove();}});
   box.querySelectorAll("video[data-local]").forEach(async el=>{try{el.src=await b64blob(JSON.parse(el.dataset.local),"video/mp4");}catch(e){}});
+  if(!lv.length&&i.videoSourceUrl){const v=document.createElement("video");v.src=proxyVid(i.videoSourceUrl);v.controls=true;v.playsInline=true;v.preload="metadata";box.appendChild(v);if(i.videoNote){const n=document.createElement("p");n.className="meta";n.textContent=i.videoNote;box.appendChild(n);}}
   return;}
  const photos=[...(i.photoUrls||[]),...(i.photoSourceUrls||[])].filter(u=>/^https?:\/\//.test(u||""));
  const videos=[i.videoUrl,i.videoSourceUrl].filter(u=>/^https?:\/\//.test(u||""));
