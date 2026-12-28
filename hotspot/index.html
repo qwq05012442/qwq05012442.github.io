@@ -61,7 +61,7 @@ let items=[],cur="all",savedScroll=0,savedCat="all",inDetail=false,query="";
 try{const _sv=JSON.parse(sessionStorage.getItem("hotspot-return")||"null");if(_sv){savedScroll=_sv.y||0;savedCat=_sv.cat||"all";}}catch(e){}
 const fmtBJ=v=>{if(!v)return"";const d=new Date(v);if(isNaN(d))return String(v).slice(0,16).replace("T"," ");const p=Object.fromEntries(new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(d).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;};
 const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
-const pubTime=i=>{const v=i.publishedHint||i.fetchedAt||"";const d=Date.parse(v);if(!isNaN(d))return d;const m=String(v).match(/(\d+)\s*(minute|hour|day|week)s?\s*ago/i);const base=Date.parse(i.fetchedAt||"")||Date.now();if(m)return base-(+m[1])*({minute:6e4,hour:36e5,day:864e5,week:6048e5}[m[2].toLowerCase()]);return 0;};
+const pubTime=i=>{const v=i.publishedAt||i.publishedHint||i.fetchedAt||"";const d=Date.parse(v);if(!isNaN(d))return d;const m=String(v).match(/(\d+)\s*(minute|hour|day|week)s?\s*ago/i);const base=Date.parse(i.fetchedAt||"")||Date.now();if(m)return base-(+m[1])*({minute:6e4,hour:36e5,day:864e5,week:6048e5}[m[2].toLowerCase()]);return 0;};
 const byNewest=(a,b)=>pubTime(b)-pubTime(a)||String(b.id).localeCompare(String(a.id),undefined,{numeric:true});
 const proxyImg=u=>/twimg\.com/.test(u)?"https://images.weserv.nl/?url="+encodeURIComponent(u.replace(/^https?:\/\//,"")):u;
 const proxyVid=u=>/twimg\.com/.test(u)?"https://api.codetabs.com/v1/proxy?quest="+encodeURIComponent(u):u;
@@ -78,7 +78,7 @@ function chips(i){const c=cmap[i.category]||cmap.all;let h=`<span class="chip" s
 function showList(restore){inDetail=false;document.getElementById("detail").style.display="none";const list=document.getElementById("list");list.style.display="block";
  const q=query.trim().toLowerCase();
  const rows=items.filter(i=>{if(q){const hay=[i.title,i.tldr,i.snippet,i.source,(cmap[i.category]||[])[1]].join(" ").toLowerCase();return q.split(/\s+/).every(w=>hay.includes(w));}return cur==="all"||i.category===cur;}).sort(byNewest);
- list.innerHTML=(q?`<p class="meta" style="padding:12px 0 0">搜索“${esc(query.trim())}” · ${rows.length} 条</p>`:"")+rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))}</div></article>`).join("")||"<p>没有找到，换个词试试</p>";
+ list.innerHTML=(q?`<p class="meta" style="padding:12px 0 0">搜索“${esc(query.trim())}” · ${rows.length} 条</p>`:"")+rows.map(i=>`<article data-id="${i.id}">${chips(i)}<h2>${esc(i.title)}</h2><p>${esc(i.tldr||i.snippet||"")}</p><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedAt||i.publishedHint||i.fetchedAt))}</div></article>`).join("")||"<p>没有找到，换个词试试</p>";
  list.querySelectorAll("article").forEach(a=>a.onclick=()=>showDetail(items.find(i=>String(i.id)===a.dataset.id)));
  if(restore){requestAnimationFrame(()=>window.scrollTo(0,savedScroll));}}
 
@@ -102,7 +102,7 @@ async function loadMedia(i){const box=document.getElementById("media");if(!box)r
    (md.videos||[]).forEach(v=>{if(v.url)videos.push(v.url);});
    if(document.getElementById("media")===box)render();}}catch(e){}}}
 async function showDetail(i){savedScroll=window.scrollY;savedCat=cur;try{sessionStorage.setItem("hotspot-return",JSON.stringify({y:savedScroll,cat:savedCat}));}catch(e){}inDetail=true;try{history.pushState({hotspotDetail:i.id},"");}catch(e){}document.getElementById("list").style.display="none";const d=document.getElementById("detail");d.style.display="block";window.scrollTo(0,0);
- d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedHint||i.fetchedAt))} 北京时间</div>
+ d.innerHTML=`<button class="back">← 返回</button>${chips(i)}<h2 style="font-size:23px">${esc(i.title)}</h2><div class="meta">${esc(i.source||"")} · ${esc(fmtBJ(i.publishedAt||i.publishedHint||i.fetchedAt))} 北京时间</div>
  ${i.tldr?`<div class="box"><b>省流</b>${esc(i.tldr)}</div>`:""}
  <div class="media" id="media"></div>
  <div class="body">${esc(i.snippet||"")}</div>
